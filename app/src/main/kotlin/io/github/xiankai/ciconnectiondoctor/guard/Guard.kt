@@ -30,6 +30,7 @@ data class GuardState(
     val recoveries: Int = 0,
     val log: List<EventLog.Entry> = emptyList(),
     val done: Boolean = false,
+    val gaveUp: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -130,8 +131,11 @@ object Guard {
         if (coordinator.isDone(nowMs)) finish(doneReason())
     }
 
-    private fun doneReason(): String =
-        if (coordinator.phase is Phase.Healthy) "Streaming held; stopping the guard" else "No link for a minute; stopping the guard"
+    private fun doneReason(): String = when {
+        coordinator.gaveUp -> "Streaming didn't come back after restarting the Cochlear app; stopping the guard"
+        coordinator.phase is Phase.Healthy -> "Streaming held; stopping the guard"
+        else -> "No link for a minute; stopping the guard"
+    }
 
 
     private fun execute(control: HearingAidControl, address: String, decision: Decision) {
@@ -175,6 +179,7 @@ object Guard {
                 recoveries = coordinator.recoveries,
                 log = log.snapshot(),
                 done = done ?: it.done,
+                gaveUp = coordinator.gaveUp,
             )
         }
     }

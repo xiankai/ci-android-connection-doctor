@@ -9,7 +9,7 @@ data class RecoveryTiming(
     val pauseRetryMs: Long = 1_000,
     val noLinkWarningMs: Long = 20_000,
     val nudgeDelayMs: Long = 1_000,
-    val nudgeMinIntervalMs: Long = 30_000,
+    val cochlearRestartsPerRecovery: Int = 1,
     val noLinkGiveUpMs: Long = 60_000,
 )
 
@@ -34,11 +34,16 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
     var recoveries: Int = 0
         private set
 
+    var gaveUp: Boolean = false
+        private set
+
     private var linkUpSinceMs: Long? = null
     private var lastLinkDropMs: Long? = null
     private var adapterWasOff = false
     private var nudgeArmed = false
-    private var lastNudgeMs: Long? = null
+    private var restartsLeft = timing.cochlearRestartsPerRecovery
+    private var resumeAttempted = false
+    private var restartEvenWithLink = false
     private var recoveryPending = false
     private var noLinkSinceMs: Long? = null
 
@@ -48,13 +53,21 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
         lastLinkDropMs = null
         adapterWasOff = false
         nudgeArmed = false
-        lastNudgeMs = null
+        newRecovery(restartEvenWithLink = false)
         recoveryPending = false
         noLinkSinceMs = null
     }
 
+    private fun newRecovery(restartEvenWithLink: Boolean) {
+        restartsLeft = timing.cochlearRestartsPerRecovery
+        resumeAttempted = false
+        this.restartEvenWithLink = restartEvenWithLink
+        gaveUp = false
+    }
+
     fun isDone(nowMs: Long): Boolean {
         if (mode != Mode.Auto) return false
+        if (gaveUp) return true
         val current = phase
         if (current is Phase.Healthy && current.confirmed) return true
         val since = noLinkSinceMs ?: return false
@@ -73,6 +86,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
     fun backToPhone(nowMs: Long): Decision {
         mode = Mode.Auto
         nudgeArmed = true
+        newRecovery(restartEvenWithLink = true)
         return pause(nowMs, "Back to phone: restarting the Cochlear app's link before resuming ASHA")
     }
 
@@ -88,14 +102,17 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
             adapterWasOff = true
             return Decision.NONE
         }
-        if (adapterWasOff || phase == null) {
+        if (adapterWasOff) {
             adapterWasOff = false
             nudgeArmed = true
+            newRecovery(restartEvenWithLink = true)
         }
+        if (phase == null) nudgeArmed = true
         trackLink(snapshot.linkUp, nowMs)
         if (mode == Mode.HandedOff) {
             return if (snapshot.ashaAllowed) Decision(listOf(Command.SetAshaAllowed(false))) else Decision.NONE
         }
+        if (gaveUp) return Decision.NONE
         return when (val current = phase) {
             null -> start(snapshot, nowMs)
             is Phase.Healthy -> healthy(current, snapshot, nowMs)
@@ -139,6 +156,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
             if (current.confirmed || nowMs - current.sinceMs < timing.healthyConfirmMs) return Decision.NONE
             phase = current.copy(confirmed = true)
             nudgeArmed = false
+            newRecovery(restartEvenWithLink = false)
             if (!recoveryPending) return Decision.NONE
             recoveryPending = false
             recoveries++
@@ -170,7 +188,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
         if (nowMs - current.sinceMs < timing.ashaDropGraceMs) return Decision.NONE
         if (!snapshot.linkUp) return pause(nowMs, "No link; pausing ASHA until the Cochlear app reconnects")
         if (linkStableMs(nowMs) < timing.dormantLinkStableMs) return Decision.NONE
-        phase = Phase.Verifying(nowMs)
+        startVerifying(nowMs)
         return Decision(
             listOf(Command.ConnectAsha),
             listOf("Link stable without ASHA; connecting ASHA"),
@@ -183,9 +201,14 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
             phase = current.copy(lastPauseRequestMs = nowMs)
             return Decision(listOf(Command.SetAshaAllowed(false)))
         }
-        if (nudgeDue(current, nowMs)) {
+        if (restartDue(current, snapshot, nowMs)) {
             nudgeArmed = false
-            lastNudgeMs = nowMs
+            if (restartsLeft == 0) {
+                gaveUp = true
+                return Decision(events = listOf("Restarting the Cochlear app didn't bring streaming back; giving up"))
+            }
+            restartsLeft--
+            restartEvenWithLink = false
             phase = current.copy(sinceMs = nowMs, warnedNoLink = false)
             return Decision(
                 listOf(Command.RestartCochlearApp),
@@ -193,7 +216,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
             )
         }
         if (snapshot.linkUp && linkStableMs(nowMs, notBeforeMs = current.sinceMs) >= timing.pausedLinkStableMs) {
-            phase = Phase.Verifying(nowMs)
+            startVerifying(nowMs)
             return Decision(
                 listOf(Command.SetAshaAllowed(true), Command.ConnectAsha),
                 listOf("Link stable with ASHA paused; resuming and connecting ASHA"),
@@ -206,10 +229,14 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
         return Decision.NONE
     }
 
-    private fun nudgeDue(current: Phase.Paused, nowMs: Long): Boolean {
+    private fun restartDue(current: Phase.Paused, snapshot: LinkSnapshot, nowMs: Long): Boolean {
         if (!nudgeArmed || nowMs - current.sinceMs < timing.nudgeDelayMs) return false
-        val last = lastNudgeMs ?: return true
-        return nowMs - last >= timing.nudgeMinIntervalMs
+        return !snapshot.linkUp || resumeAttempted || restartEvenWithLink
+    }
+
+    private fun startVerifying(nowMs: Long) {
+        phase = Phase.Verifying(nowMs)
+        resumeAttempted = true
     }
 
     private fun verifying(current: Phase.Verifying, snapshot: LinkSnapshot, nowMs: Long): Decision {
