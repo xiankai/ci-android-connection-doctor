@@ -1,0 +1,2 @@
+• Reopens the Cochlear app at most once per recovery, then stops and tells you instead of reopening it every 30 s
+• Tries bringing phone sound back without reopening the app while the processor is still linked
