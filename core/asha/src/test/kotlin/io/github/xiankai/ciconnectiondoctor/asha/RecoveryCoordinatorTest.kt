@@ -112,16 +112,40 @@ class RecoveryCoordinatorTest {
     fun pausedMeasuresStabilityFromAfterTheRestart() {
         val coordinator = RecoveryCoordinator()
         val device = SimulatedDevice(linkUp = true)
+        coordinator.simulate(device, 0, 13_000)
+        assertEquals(listOf(Command.RestartCochlearApp), coordinator.simulate(device, 13_250, 18_750))
+        assertTrue(coordinator.phase is Phase.Paused)
+
+        val resume = coordinator.simulate(device, 19_000, 19_000)
+        assertEquals(listOf(Command.SetAshaAllowed(true), Command.ConnectAsha), resume)
+    }
+
+    @Test
+    fun linkUpWhenPausedResumesBeforeRestartingTheCochlearApp() {
+        val coordinator = RecoveryCoordinator()
+        val device = SimulatedDevice(linkUp = true)
         coordinator.simulate(device, 0, 250)
         device.linkUp = false
         val commands = coordinator.simulate(device, 500, 500).toMutableList()
         device.linkUp = true
-        commands += coordinator.simulate(device, 750, 6_250)
-        assertEquals(listOf(Command.SetAshaAllowed(false), Command.RestartCochlearApp), commands)
-        assertTrue(coordinator.phase is Phase.Paused)
+        commands += coordinator.simulate(device, 750, 5_500)
+        assertEquals(listOf(Command.SetAshaAllowed(false)), commands)
 
-        val resume = coordinator.simulate(device, 6_500, 6_500)
+        val resume = coordinator.simulate(device, 5_750, 5_750)
         assertEquals(listOf(Command.SetAshaAllowed(true), Command.ConnectAsha), resume)
+    }
+
+    @Test
+    fun linkDroppingWhileWaitingToResumeRestartsTheCochlearApp() {
+        val coordinator = RecoveryCoordinator()
+        val device = SimulatedDevice(linkUp = true)
+        coordinator.simulate(device, 0, 250)
+        device.linkUp = false
+        coordinator.simulate(device, 500, 500)
+        device.linkUp = true
+        assertEquals(emptyList<Command>(), coordinator.simulate(device, 750, 3_000))
+        device.linkUp = false
+        assertEquals(listOf(Command.RestartCochlearApp), coordinator.simulate(device, 3_250, 3_250))
     }
 
     @Test
@@ -144,12 +168,31 @@ class RecoveryCoordinatorTest {
     }
 
     @Test
-    fun cochlearAppRestartsAreRateLimited() {
+    fun givesUpInsteadOfRestartingTheCochlearAppTwice() {
         val coordinator = RecoveryCoordinator()
         val device = SimulatedDevice(linkUp = true)
-        val commands = coordinator.simulate(device, 0, 60_000)
-        val restarts = commands.count { it == Command.RestartCochlearApp }
-        assertTrue("restarts=$restarts", restarts in 1..2)
+        val commands = coordinator.simulate(device, 0, 24_750)
+        assertEquals(1, commands.count { it == Command.RestartCochlearApp })
+        assertFalse(coordinator.isDone(24_750))
+
+        coordinator.simulate(device, 25_000, 25_000)
+        assertTrue(coordinator.gaveUp)
+        assertTrue(coordinator.isDone(25_000))
+        assertEquals(emptyList<Command>(), coordinator.simulate(device, 25_250, 120_000))
+        assertEquals(listOf(Command.SetAshaAllowed(true)), coordinator.onStop(device.snapshot()).commands)
+    }
+
+    @Test
+    fun bluetoothRestartGivesTheCochlearAppAnotherRestart() {
+        val coordinator = RecoveryCoordinator()
+        val device = SimulatedDevice(linkUp = true)
+        coordinator.simulate(device, 0, 20_000)
+        device.adapterOn = false
+        coordinator.simulate(device, 20_250, 21_000)
+        device.adapterOn = true
+        val commands = coordinator.simulate(device, 21_250, 30_000)
+        assertEquals(1, commands.count { it == Command.RestartCochlearApp })
+        assertFalse(coordinator.gaveUp)
     }
 
     @Test
