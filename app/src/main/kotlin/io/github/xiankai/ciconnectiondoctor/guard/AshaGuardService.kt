@@ -82,7 +82,10 @@ class AshaGuardService : Service() {
     }
 
     private fun stopGuard(address: String) = Guard.stop(PrivilegedBridge, address) { leftPaused ->
-        if (leftPaused) PausedStreamingNotice.afterStop(this)
+        when {
+            leftPaused -> PausedStreamingNotice.afterStop(this)
+            Guard.state.value.gaveUp -> PausedStreamingNotice.afterGivingUp(this)
+        }
         stopSelf()
     }
 

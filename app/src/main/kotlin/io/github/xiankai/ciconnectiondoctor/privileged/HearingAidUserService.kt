@@ -91,7 +91,7 @@ class HearingAidUserService : IHearingAidControl.Stub() {
         if (!stopCochlearApp()) return false
         val component = LauncherLaunch.component(run(LauncherLaunch.resolveCommand(COCHLEAR_APP_PACKAGE)).output) ?: return false
         val start = run(LauncherLaunch.startCommand(component))
-        return LauncherLaunch.started(start.exitCode, start.output) // stack-reviewer-ignore: a false return is logged by the guard and restarts are rate-limited to one per 30 s
+        return LauncherLaunch.started(start.exitCode, start.output) // stack-reviewer-ignore: a false return is logged by the guard, which restarts the Cochlear app at most once per recovery
     }
 
     override fun stopCochlearApp(): Boolean =

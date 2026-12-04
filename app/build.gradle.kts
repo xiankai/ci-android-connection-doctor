@@ -15,8 +15,8 @@ android {
         applicationId = "io.github.xiankai.ciconnectiondoctor"
         minSdk = 31
         targetSdk = 36
-        versionCode = 10
-        versionName = "0.2.4"
+        versionCode = 11
+        versionName = "0.2.5"
     }
 
     val releaseKeystore = System.getenv("RELEASE_KEYSTORE_PATH")?.let(::file)
