@@ -16,6 +16,7 @@ import androidx.core.content.ContextCompat
 import io.github.xiankai.ciconnectiondoctor.MainActivity
 import io.github.xiankai.ciconnectiondoctor.R
 import io.github.xiankai.ciconnectiondoctor.asha.GuideStep
+import io.github.xiankai.ciconnectiondoctor.asha.HandOffCheck
 import io.github.xiankai.ciconnectiondoctor.guide.GuideStepActivity
 import io.github.xiankai.ciconnectiondoctor.guide.ManualGuideRunner
 import io.github.xiankai.ciconnectiondoctor.guide.PublicLinkReader
@@ -180,6 +181,8 @@ class AshaGuardService : Service() {
             PendingIntent.FLAG_IMMUTABLE,
         )
         val helperReady = privileged == PrivilegedBridge.Status.Ready
+        val retryHandOff = NotificationCompat.Action(0, getString(R.string.action_retry_hand_off), actionIntent(ACTION_HAND_OFF))
+        val cochlearAppHolding = state.mode == Mode.HandedOff && state.handOffCheck == HandOffCheck.CochlearAppHolding
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(getString(text.title))
             .setContentText(text.detail?.let(::getString))
@@ -187,6 +190,7 @@ class AshaGuardService : Service() {
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp)
+            .apply { if (helperReady && cochlearAppHolding) addAction(retryHandOff) }
             .apply { if (helperReady) addAction(modeAction) }
             .build()
     }

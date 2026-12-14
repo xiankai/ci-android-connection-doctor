@@ -283,9 +283,9 @@ class RecoveryCoordinatorTest {
         val coordinator = RecoveryCoordinator()
         val device = healthyConnected()
         coordinator.simulate(device, 0, 0)
-        val handOff = coordinator.handOff()
+        val handOff = coordinator.handOff(0)
         device.apply(handOff.commands)
-        assertEquals(listOf(Command.SetAshaAllowed(false), Command.StopCochlearApp), handOff.commands)
+        assertEquals(listOf(Command.SetAshaAllowed(false), Command.RestrictCochlearApp, Command.StopCochlearApp), handOff.commands)
         device.asha = AshaState.Disconnected
         assertEquals(emptyList<Command>(), coordinator.simulate(device, 250, 60_000))
         assertEquals(Phase.HandedOff, coordinator.phase)
@@ -294,7 +294,7 @@ class RecoveryCoordinatorTest {
     @Test
     fun handOffReassertsPauseIfSomethingReallowsAsha() {
         val coordinator = RecoveryCoordinator()
-        coordinator.handOff()
+        coordinator.handOff(0)
         val reallowed = LinkSnapshot(linkUp = true, asha = AshaState.Disconnected, ashaAllowed = true)
         assertEquals(listOf(Command.SetAshaAllowed(false)), coordinator.step(reallowed, 1_000).commands)
     }
@@ -303,7 +303,7 @@ class RecoveryCoordinatorTest {
     fun backToPhoneRestartsTheCochlearAppThenResumes() {
         val coordinator = RecoveryCoordinator()
         val device = SimulatedDevice(linkUp = true)
-        device.apply(coordinator.handOff().commands)
+        device.apply(coordinator.handOff(0).commands)
         coordinator.simulate(device, 0, 0)
         device.apply(coordinator.backToPhone(1_000).commands)
         assertEquals(Mode.Auto, coordinator.mode)
@@ -320,7 +320,7 @@ class RecoveryCoordinatorTest {
         assertEquals(listOf(Command.SetAshaAllowed(true)), auto.onStop(paused).commands)
         assertEquals(emptyList<Command>(), auto.onStop(connected).commands)
 
-        val handedOff = RecoveryCoordinator().apply { handOff() }
+        val handedOff = RecoveryCoordinator().apply { handOff(0) }
         assertEquals(emptyList<Command>(), handedOff.onStop(paused).commands)
     }
 
@@ -371,7 +371,7 @@ class RecoveryCoordinatorTest {
     fun neverDoneWhileHandedOff() {
         val coordinator = RecoveryCoordinator()
         val device = healthyConnected()
-        device.apply(coordinator.handOff().commands)
+        device.apply(coordinator.handOff(0).commands)
         with(device) { linkUp = false; asha = AshaState.Disconnected }
         coordinator.simulate(device, 0, 120_000)
         assertFalse(coordinator.isDone(120_000))
@@ -393,7 +393,7 @@ class RecoveryCoordinatorTest {
     @Test
     fun resetKeepsAHandOff() {
         val coordinator = RecoveryCoordinator()
-        coordinator.handOff()
+        coordinator.handOff(0)
         coordinator.reset()
         assertEquals(Mode.HandedOff, coordinator.mode)
         assertEquals(Phase.HandedOff, coordinator.phase)

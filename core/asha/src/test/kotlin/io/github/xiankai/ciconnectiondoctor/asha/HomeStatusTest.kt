@@ -112,6 +112,36 @@ class HomeStatusTest {
     }
 
     @Test
+    fun aHandOffStillBeingCheckedSaysSo() {
+        val checking = ready.copy(mode = Mode.HandedOff, guardRunning = true, handOffCheck = HandOffCheck.Checking)
+        assertStatus(HomeStatus(Headline.HandingOff, HomeAction.BringSoundBack), checking)
+    }
+
+    @Test
+    fun aConfirmedHandOffSaysSoundIsGoingToAnotherDevice() {
+        val clear = ready.copy(mode = Mode.HandedOff, guardRunning = true, handOffCheck = HandOffCheck.Clear)
+        assertStatus(HomeStatus(Headline.HandedOff, HomeAction.BringSoundBack), clear)
+    }
+
+    @Test
+    fun aCochlearAppHoldingTheProcessorOffersToTryAgain() {
+        val holding = ready.copy(mode = Mode.HandedOff, guardRunning = true, handOffCheck = HandOffCheck.CochlearAppHolding)
+        assertStatus(HomeStatus(Headline.CochlearAppHolding, HomeAction.RetryHandOff), holding)
+    }
+
+    @Test
+    fun aCochlearAppHoldingWithTheHelperDownAsksToStartTheHelper() {
+        val holding = helperDown.copy(mode = Mode.HandedOff, guardRunning = true, handOffCheck = HandOffCheck.CochlearAppHolding)
+        assertStatus(HomeStatus(Headline.CochlearAppHolding, HomeAction.StartHelper), holding)
+    }
+
+    @Test
+    fun aStaleCheckFromAStoppedGuardIsIgnored() {
+        val stale = ready.copy(mode = Mode.HandedOff, guardRunning = false, handOffCheck = HandOffCheck.CochlearAppHolding)
+        assertStatus(HomeStatus(Headline.HandedOff, HomeAction.BringSoundBack), stale)
+    }
+
+    @Test
     fun handedOffWithHelperDownAsksToStartHelperFirst() {
         assertStatus(HomeStatus(Headline.HandedOff, HomeAction.StartHelper), helperDown.copy(mode = Mode.HandedOff))
     }

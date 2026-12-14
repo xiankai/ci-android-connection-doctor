@@ -111,6 +111,14 @@ object PrivilegedBridge : HearingAidControl {
 
     override fun keepPauseWithoutGuard() = requireService().keepPauseWithoutGuard()
 
+    override fun cochlearAppHoldsLink(address: String): Boolean = requireService().cochlearAppHoldsLink(address)
+
+    override fun cochlearBackgroundMode(): String = requireService().cochlearBackgroundMode()
+
+    override fun setCochlearBackgroundMode(mode: String): Boolean = requireService().setCochlearBackgroundMode(mode)
+
+    override fun setCochlearBluetoothGranted(granted: Boolean): Boolean = requireService().setCochlearBluetoothGranted(granted)
+
     private fun ashaStateOf(profileState: Int): AshaState = when (profileState) {
         BluetoothProfile.STATE_CONNECTED -> AshaState.Connected
         BluetoothProfile.STATE_CONNECTING -> AshaState.Connecting

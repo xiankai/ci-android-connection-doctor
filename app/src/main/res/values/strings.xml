@@ -9,6 +9,10 @@
     <string name="headline_pick_processor_detail">This app needs to know which processor to look after.</string>
     <string name="headline_handed_off">Sound is going to another device</string>
     <string name="headline_handed_off_detail">The phone is leaving your processor free for another phone, a tablet or a laptop.</string>
+    <string name="headline_handing_off">Freeing your processor…</string>
+    <string name="headline_handing_off_detail">Checking that the Cochlear app on this phone has let go, so another phone, tablet or laptop can take it.</string>
+    <string name="headline_cochlear_app_holding">The Cochlear app is still holding your processor</string>
+    <string name="headline_cochlear_app_holding_detail">The Cochlear app on this phone reconnected to the processor, so another device can\'t use it yet. If you opened the Cochlear app, close it, then tap Try again. Or bring sound back to this phone.</string>
     <string name="headline_bluetooth_off">Bluetooth is off</string>
     <string name="headline_bluetooth_off_detail">Turn it on to hear the phone through your processor.</string>
     <string name="headline_needs_connect_tap">Phone sound needs one tap</string>
@@ -22,13 +26,14 @@
     <string name="headline_reconnecting_detail">Bringing phone sound back. This usually takes under a minute.</string>
     <string name="headline_waiting">Waiting for your processor</string>
     <string name="headline_waiting_detail">Phone sound comes back by itself when the processor is on and near the phone.</string>
-    <string name="headline_waiting_other_device_detail">Phone sound comes back by itself when the processor is on and near the phone. If it is, another phone, tablet or laptop may be holding on to it. Turn off Bluetooth on that device, or use its Cochlear app to let go of the processor.</string>
+    <string name="headline_waiting_other_device_detail">• Turn on your processor and keep it near the phone.\n• Sound comes back by itself.\n• Still nothing? Another phone, tablet or laptop may be holding it. Turn off its Bluetooth.</string>
     <string name="headline_sound_off">Phone sound isn\'t coming through</string>
     <string name="headline_sound_off_detail">Your processor is nearby, but phone sound isn\'t reaching it.</string>
     <string name="headline_checking">Checking…</string>
 
     <string name="action_pick_processor">Choose processor</string>
     <string name="action_bring_sound_back">Bring sound back to phone</string>
+    <string name="action_retry_hand_off">Try again</string>
     <string name="action_turn_on_bluetooth">Turn on Bluetooth</string>
     <string name="action_open_processor_page">Open processor page</string>
     <string name="action_start_helper">Start the helper app</string>

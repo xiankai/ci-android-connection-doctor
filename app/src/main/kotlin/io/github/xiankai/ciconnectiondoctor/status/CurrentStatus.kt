@@ -29,6 +29,7 @@ fun currentStatus(
         guideStep = guideStep,
         pausedByGuard = pausedByGuard,
         guardFoundNoLink = guard.foundNoLink,
+        handOffCheck = guard.handOffCheck,
     ),
 )
 

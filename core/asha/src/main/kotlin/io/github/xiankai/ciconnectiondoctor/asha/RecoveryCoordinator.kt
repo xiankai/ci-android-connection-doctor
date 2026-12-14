@@ -11,9 +11,14 @@ data class RecoveryTiming(
     val nudgeDelayMs: Long = 1_000,
     val cochlearRestartsPerRecovery: Int = 1,
     val noLinkGiveUpMs: Long = 60_000,
+    val handOffClearMs: Long = 5_000,
+    val handOffRetryMs: Long = 2_000,
+    val handOffRetries: Int = 2,
 )
 
 enum class Mode { Auto, HandedOff }
+
+enum class HandOffCheck { Checking, Clear, CochlearAppHolding }
 
 sealed interface Phase {
     data class Healthy(val sinceMs: Long, val confirmed: Boolean = false) : Phase
@@ -37,6 +42,13 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
     var gaveUp: Boolean = false
         private set
 
+    var handOffCheck: HandOffCheck? = null
+        private set
+
+    private class HandOffWatch(var retriesLeft: Int, var lastActionMs: Long?, var clearSinceMs: Long? = null)
+
+    private var handOffWatch: HandOffWatch? = null
+
     private var linkUpSinceMs: Long? = null
     private var lastLinkDropMs: Long? = null
     private var adapterWasOff = false
@@ -49,6 +61,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
 
     fun reset() {
         phase = Phase.HandedOff.takeIf { mode == Mode.HandedOff }
+        watchHandOff(retries = 0, actionMs = null)
         linkUpSinceMs = null
         lastLinkDropMs = null
         adapterWasOff = false
@@ -74,20 +87,30 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
         return nowMs - since >= timing.noLinkGiveUpMs
     }
 
-    fun handOff(): Decision {
+    fun handOff(nowMs: Long): Decision {
         mode = Mode.HandedOff
         phase = Phase.HandedOff
+        watchHandOff(retries = timing.handOffRetries, actionMs = nowMs)
         return Decision(
-            listOf(Command.SetAshaAllowed(false), Command.StopCochlearApp),
-            listOf("Handed off: ASHA paused and the Cochlear app stopped so another device can take the processor"),
+            listOf(Command.SetAshaAllowed(false), Command.RestrictCochlearApp, Command.StopCochlearApp),
+            listOf("Handed off: ASHA paused, the Cochlear app kept out of the background and stopped so another device can take the processor"),
         )
     }
 
     fun backToPhone(nowMs: Long): Decision {
         mode = Mode.Auto
+        watchHandOff(retries = 0, actionMs = null)
+        noLinkSinceMs = null
         nudgeArmed = true
         newRecovery(restartEvenWithLink = true)
-        return pause(nowMs, "Back to phone: restarting the Cochlear app's link before resuming ASHA")
+        val paused = pause(nowMs, "Back to phone: restarting the Cochlear app's link before resuming ASHA")
+        return paused.copy(commands = listOf(Command.ReleaseCochlearApp) + paused.commands)
+    }
+
+    private fun watchHandOff(retries: Int, actionMs: Long?) {
+        val handedOff = mode == Mode.HandedOff
+        handOffCheck = HandOffCheck.Checking.takeIf { handedOff }
+        handOffWatch = HandOffWatch(retries, actionMs).takeIf { handedOff }
     }
 
     fun onStop(snapshot: LinkSnapshot): Decision {
@@ -110,7 +133,9 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
         if (phase == null) nudgeArmed = true
         trackLink(snapshot.linkUp, nowMs)
         if (mode == Mode.HandedOff) {
-            return if (snapshot.ashaAllowed) Decision(listOf(Command.SetAshaAllowed(false))) else Decision.NONE
+            val repause = listOf(Command.SetAshaAllowed(false)).takeIf { snapshot.ashaAllowed }.orEmpty()
+            val check = snapshot.cochlearAppHolds?.let { checkHandOff(it, nowMs) } ?: Decision.NONE
+            return Decision(repause + check.commands, check.events)
         }
         if (gaveUp) return Decision.NONE
         return when (val current = phase) {
@@ -121,6 +146,54 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
             is Phase.Verifying -> verifying(current, snapshot, nowMs)
             Phase.HandedOff -> Decision.NONE
         }
+    }
+
+    private fun checkHandOff(cochlearAppHolds: Boolean, nowMs: Long): Decision {
+        val watch = handOffWatch ?: return Decision.NONE
+        if (!cochlearAppHolds) return cochlearAppLetGo(watch, nowMs)
+        watch.clearSinceMs = null
+        val lastActionMs = watch.lastActionMs
+        if (lastActionMs != null && nowMs - lastActionMs < timing.handOffRetryMs) return Decision.NONE
+        if (lastActionMs != null && watch.retriesLeft > 0) {
+            watch.retriesLeft--
+            watch.lastActionMs = nowMs
+            return retryHandOff(lastRetry = watch.retriesLeft == 0)
+        }
+        if (handOffCheck == HandOffCheck.CochlearAppHolding) return Decision.NONE
+        val tookItBack = handOffCheck == HandOffCheck.Clear
+        handOffCheck = HandOffCheck.CochlearAppHolding
+        val event = if (tookItBack) {
+            "The Cochlear app took the processor back; another device can't use it until it lets go"
+        } else {
+            "The Cochlear app is still holding the processor; another device can't take it"
+        }
+        return Decision(events = listOf(event))
+    }
+
+    private fun retryHandOff(lastRetry: Boolean): Decision = if (lastRetry) {
+        Decision(
+            listOf(Command.RevokeCochlearBluetooth, Command.StopCochlearApp),
+            listOf("The Cochlear app re-attached to the processor again; taking its Bluetooth permission until sound comes back to the phone"),
+        )
+    } else {
+        Decision(
+            listOf(Command.StopCochlearApp),
+            listOf("The Cochlear app came back and re-attached to the processor; stopping it again"),
+        )
+    }
+
+    private fun cochlearAppLetGo(watch: HandOffWatch, nowMs: Long): Decision {
+        val clearSinceMs = watch.clearSinceMs ?: nowMs.also { watch.clearSinceMs = it }
+        if (handOffCheck == HandOffCheck.Clear || nowMs - clearSinceMs < timing.handOffClearMs) return Decision.NONE
+        val wasHolding = handOffCheck == HandOffCheck.CochlearAppHolding
+        handOffCheck = HandOffCheck.Clear
+        watch.retriesLeft = 0
+        val event = if (wasHolding) {
+            "The Cochlear app let go of the processor; another device can take it"
+        } else {
+            "The Cochlear app stayed off the processor for ${timing.handOffClearMs / 1000} s; hand-off confirmed"
+        }
+        return Decision(events = listOf(event))
     }
 
     private fun trackLink(linkUp: Boolean, nowMs: Long) {

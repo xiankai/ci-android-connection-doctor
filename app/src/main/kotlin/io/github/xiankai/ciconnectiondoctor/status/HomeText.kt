@@ -14,6 +14,8 @@ fun homeText(status: HomeStatus): HomeText {
     val (title, detail, tone) = when (status.headline) {
         Headline.PickProcessor -> Triple(R.string.headline_pick_processor, R.string.headline_pick_processor_detail, Tone.NeedsYou)
         Headline.HandedOff -> Triple(R.string.headline_handed_off, R.string.headline_handed_off_detail, Tone.Neutral)
+        Headline.HandingOff -> Triple(R.string.headline_handing_off, R.string.headline_handing_off_detail, Tone.Busy)
+        Headline.CochlearAppHolding -> Triple(R.string.headline_cochlear_app_holding, R.string.headline_cochlear_app_holding_detail, Tone.NeedsYou)
         Headline.BluetoothOff -> Triple(R.string.headline_bluetooth_off, R.string.headline_bluetooth_off_detail, Tone.NeedsYou)
         Headline.NeedsConnectTap -> Triple(R.string.headline_needs_connect_tap, R.string.headline_needs_connect_tap_detail, Tone.NeedsYou)
         Headline.HelperStopped -> Triple(R.string.headline_helper_stopped, R.string.headline_helper_stopped_detail, Tone.NeedsYou)
@@ -36,6 +38,7 @@ private fun waitingDetail(status: HomeStatus): Int =
 private fun actionLabel(action: HomeAction): Int = when (action) {
     HomeAction.PickProcessor -> R.string.action_pick_processor
     HomeAction.BringSoundBack -> R.string.action_bring_sound_back
+    HomeAction.RetryHandOff -> R.string.action_retry_hand_off
     HomeAction.TurnOnBluetooth -> R.string.action_turn_on_bluetooth
     HomeAction.OpenProcessorPage -> R.string.action_open_processor_page
     HomeAction.StartHelper -> R.string.action_start_helper
