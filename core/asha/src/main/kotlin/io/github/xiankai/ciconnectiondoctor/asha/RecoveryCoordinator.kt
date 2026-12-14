@@ -100,6 +100,7 @@ class RecoveryCoordinator(private val timing: RecoveryTiming = RecoveryTiming())
     fun backToPhone(nowMs: Long): Decision {
         mode = Mode.Auto
         watchHandOff(retries = 0, actionMs = null)
+        noLinkSinceMs = null
         nudgeArmed = true
         newRecovery(restartEvenWithLink = true)
         val paused = pause(nowMs, "Back to phone: restarting the Cochlear app's link before resuming ASHA")

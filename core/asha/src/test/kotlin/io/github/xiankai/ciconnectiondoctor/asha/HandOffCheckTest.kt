@@ -1,6 +1,7 @@
 package io.github.xiankai.ciconnectiondoctor.asha
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -134,5 +135,16 @@ class HandOffCheckTest {
         val coordinator = RecoveryCoordinator()
         coordinator.step(LinkSnapshot(linkUp = true, asha = AshaState.Connected, ashaAllowed = true, cochlearAppHolds = true), 0)
         assertNull(coordinator.handOffCheck)
+    }
+
+    @Test
+    fun noLinkDuringAHandOffDoesNotCountAgainstBringingSoundBack() {
+        val coordinator = handedOff()
+        val noLink = LinkSnapshot(linkUp = false, asha = AshaState.Disconnected, ashaAllowed = false)
+        (0L..60_000L step 1_000).forEach { coordinator.step(noLink, it) }
+        coordinator.backToPhone(65_000)
+        coordinator.step(noLink, 66_000)
+        assertFalse(coordinator.isDone(84_000))
+        assertTrue(coordinator.isDone(126_000))
     }
 }
