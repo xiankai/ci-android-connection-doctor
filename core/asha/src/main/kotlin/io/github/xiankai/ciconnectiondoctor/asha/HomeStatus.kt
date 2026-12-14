@@ -3,6 +3,8 @@ package io.github.xiankai.ciconnectiondoctor.asha
 enum class Headline {
     PickProcessor,
     HandedOff,
+    HandingOff,
+    CochlearAppHolding,
     BluetoothOff,
     NeedsConnectTap,
     HelperStopped,
@@ -13,7 +15,7 @@ enum class Headline {
     Checking,
 }
 
-enum class HomeAction { PickProcessor, BringSoundBack, TurnOnBluetooth, OpenProcessorPage, StartHelper, FixNow }
+enum class HomeAction { PickProcessor, BringSoundBack, RetryHandOff, TurnOnBluetooth, OpenProcessorPage, StartHelper, FixNow }
 
 data class HomeStatus(
     val headline: Headline,
@@ -34,6 +36,7 @@ data class HomeInputs(
     val guideStep: GuideStep? = null,
     val pausedByGuard: Boolean = false,
     val guardFoundNoLink: Boolean = false,
+    val handOffCheck: HandOffCheck? = null,
 )
 
 object Home {
@@ -50,7 +53,7 @@ object Home {
         val startHelperIfNeeded = HomeAction.StartHelper.takeUnless { helperReady }
         return when {
             !processorPicked -> HomeStatus(Headline.PickProcessor, HomeAction.PickProcessor)
-            mode == Mode.HandedOff -> HomeStatus(Headline.HandedOff, startHelperIfNeeded ?: HomeAction.BringSoundBack)
+            mode == Mode.HandedOff -> handedOff(startHelperIfNeeded)
             bluetoothOff -> HomeStatus(Headline.BluetoothOff, HomeAction.TurnOnBluetooth)
             guideStep == GuideStep.ConnectStreaming -> HomeStatus(Headline.NeedsConnectTap, HomeAction.OpenProcessorPage)
             guideStep != null -> HomeStatus(Headline.HelperStopped, HomeAction.StartHelper)
@@ -62,6 +65,16 @@ object Home {
             else -> HomeStatus(Headline.Checking)
         }
     }
+
+    private fun HomeInputs.handedOff(startHelperIfNeeded: HomeAction?): HomeStatus = when {
+        checkedHandOff == HandOffCheck.CochlearAppHolding -> HomeStatus(Headline.CochlearAppHolding, startHelperIfNeeded ?: HomeAction.RetryHandOff)
+        startHelperIfNeeded != null -> HomeStatus(Headline.HandedOff, startHelperIfNeeded)
+        checkedHandOff == HandOffCheck.Checking -> HomeStatus(Headline.HandingOff, HomeAction.BringSoundBack)
+        else -> HomeStatus(Headline.HandedOff, HomeAction.BringSoundBack)
+    }
+
+    private val HomeInputs.checkedHandOff: HandOffCheck?
+        get() = handOffCheck.takeIf { guardRunning }
 
     private val HomeInputs.canHandOff: Boolean
         get() = processorPicked && helperReady && !helperConnecting && mode == Mode.Auto

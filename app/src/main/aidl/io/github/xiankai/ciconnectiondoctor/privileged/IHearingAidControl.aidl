@@ -16,4 +16,12 @@ interface IHearingAidControl {
     void exitWhenClientDies(IBinder client) = 6;
 
     void keepPauseWithoutGuard() = 7;
+
+    boolean cochlearAppHoldsLink(String address) = 8;
+
+    String cochlearBackgroundMode() = 9;
+
+    boolean setCochlearBackgroundMode(String mode) = 10;
+
+    boolean setCochlearBluetoothGranted(boolean granted) = 11;
 }

@@ -114,6 +114,7 @@ class GuardViewModel(application: Application) : AndroidViewModel(application) {
     fun perform(action: HomeAction) = when (action) {
         HomeAction.PickProcessor -> openDetails()
         HomeAction.BringSoundBack -> backToPhone()
+        HomeAction.RetryHandOff -> handOff()
         HomeAction.TurnOnBluetooth -> openSettings(Settings.ACTION_BLUETOOTH_SETTINGS)
         HomeAction.OpenProcessorPage -> openGuideStep(GuideStep.ConnectStreaming)
         HomeAction.StartHelper -> openSetup()

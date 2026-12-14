@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.os.IBinder
 import android.os.Process
+import io.github.xiankai.ciconnectiondoctor.asha.CochlearHold
 import io.github.xiankai.ciconnectiondoctor.asha.LauncherLaunch
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -97,6 +98,24 @@ class HearingAidUserService : IHearingAidControl.Stub() {
     override fun stopCochlearApp(): Boolean =
         run(arrayOf("am", "force-stop", COCHLEAR_APP_PACKAGE)).exitCode == 0
 
+    override fun cochlearAppHoldsLink(address: String): Boolean {
+        val dump = run(arrayOf("dumpsys", "bluetooth_manager"))
+        check(dump.exitCode == 0) { "dumpsys bluetooth_manager exited with ${dump.exitCode}" }
+        return CochlearHold.holdsLink(dump.output, address)
+    }
+
+    override fun cochlearBackgroundMode(): String {
+        val appOps = run(arrayOf("cmd", "appops", "get", COCHLEAR_APP_PACKAGE, CochlearHold.BACKGROUND_OP))
+        check(appOps.exitCode == 0) { "appops get exited with ${appOps.exitCode}: ${appOps.output.trim()}" }
+        return CochlearHold.backgroundMode(appOps.output)
+    }
+
+    override fun setCochlearBackgroundMode(mode: String): Boolean =
+        run(arrayOf("cmd", "appops", "set", COCHLEAR_APP_PACKAGE, CochlearHold.BACKGROUND_OP, mode)).exitCode == 0
+
+    override fun setCochlearBluetoothGranted(granted: Boolean): Boolean =
+        run(arrayOf("pm", if (granted) "grant" else "revoke", COCHLEAR_APP_PACKAGE, BLUETOOTH_CONNECT)).exitCode == 0
+
     private class CommandResult(val exitCode: Int, val output: String)
 
     private fun run(command: Array<String>): CommandResult {
@@ -126,7 +145,8 @@ class HearingAidUserService : IHearingAidControl.Stub() {
 
     private companion object {
         const val SHELL_PACKAGE = "com.android.shell"
-        const val COCHLEAR_APP_PACKAGE = "com.cochlear.clientremote"
+        const val COCHLEAR_APP_PACKAGE = CochlearHold.PACKAGE
+        const val BLUETOOTH_CONNECT = "android.permission.BLUETOOTH_CONNECT"
         const val CONNECTION_POLICY_FORBIDDEN = 0
         const val CONNECTION_POLICY_ALLOWED = 100
         const val PROXY_TIMEOUT_SECONDS = 5L
