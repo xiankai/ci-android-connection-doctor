@@ -59,6 +59,7 @@ object Guard {
         if (loop?.isActive == true) return@launch
         coordinator.reset()
         lastReleaseAttemptMs = 0L
+        lastHolderCheckMs = 0L
         record("Guard started for $address")
         loop = scope.launch {
             while (isActive) {
